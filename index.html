@@ -1812,6 +1812,7 @@
       <input type="checkbox" id="leave-show-over" onchange="renderLeaveTable()" style="width:15px;height:15px;cursor:pointer;accent-color:var(--danger);">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;flex-shrink:0"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> 초과사용자만
     </label>
+    <button class="btn" onclick="exportLeaveExcel()" style="margin-left:auto;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;flex-shrink:0"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> 엑셀 내보내기</button>
   </div>
 
   <!-- 요약 통계 -->
@@ -6551,6 +6552,100 @@ function renderLeaveTable() {
       </td>
     </tr>`;
   }).join('');
+}
+
+/* 연차관리 표에 지금 보이는 필터(연도/팀/발생기준/검색/퇴사자 포함/정산대상자만/초과사용자만) 그대로
+   No~잔여시간/잔여일수까지 전체(페이지 구분 없이) 엑셀로 내려받음 */
+function exportLeaveExcel() {
+  const yearRaw = document.getElementById('leave-year').value;
+  const year = parseInt(yearRaw) || new Date().getFullYear();
+  const teamFilter = document.getElementById('leave-team').value;
+  const q = document.getElementById('leave-search').value.trim();
+  const showResigned = document.getElementById('leave-show-resigned').checked;
+  const showSettlement = document.getElementById('leave-show-settlement')?.checked || false;
+  const showOverOnly = document.getElementById('leave-show-over')?.checked || false;
+  const grantTypeFilter = document.getElementById('leave-grant-type')?.value || '';
+  const todayStr = new Date().toISOString().slice(0,10);
+  const thisYear  = new Date().getFullYear();
+  const thisMonth = new Date().getMonth() + 1;
+
+  function classifyGrantType(grantType) {
+    if (!grantType) return '';
+    const g = grantType;
+    if (g.includes('월별발생') && !g.includes('1년차')) return 'monthly';
+    if (g.includes('1년차')) return 'year1';
+    if (g === '비례연차' || g.startsWith('비례연차 (')) return 'prop2';
+    if (g.match(/\d+년차/)) return 'fiscal';
+    return '';
+  }
+  function isSettlementTarget(e) {
+    const base = e.transferDate || e.joinDate;
+    if (!base) return false;
+    const baseDate = new Date(base);
+    const anniv2Year  = baseDate.getFullYear() + 2;
+    const anniv2Month = baseDate.getMonth() + 1;
+    return anniv2Year === thisYear && anniv2Month === thisMonth;
+  }
+  function isResignedThisMonth(e) {
+    if (!e.leaveDate) return false;
+    const ldYear  = parseInt(e.leaveDate.slice(0,4));
+    const ldMonth = parseInt(e.leaveDate.slice(5,7));
+    return ldYear === thisYear && ldMonth === thisMonth;
+  }
+
+  let emps = employees.filter(e => {
+    const tMatch = !teamFilter || e.team === teamFilter;
+    const qMatch = !q || e.name.includes(q);
+    const isActuallyResigned = e.leaveDate && e.leaveDate <= todayStr;
+    if (isActuallyResigned && !showResigned && !(showSettlement && isResignedThisMonth(e))) return false;
+    if (showSettlement && !isSettlementTarget(e) && !isResignedThisMonth(e)) return false;
+    return tMatch && qMatch;
+  });
+
+  const rows = emps.map(e => {
+    const isActuallyResigned = e.leaveDate && e.leaveDate <= todayStr;
+    const refDate = isActuallyResigned ? e.leaveDate : null;
+    return { e, lv: calcAnnualLeave(e, year, refDate), isResigned: isActuallyResigned };
+  }).filter(r => {
+    if (r.lv === null) return false;
+    if (grantTypeFilter && classifyGrantType(r.lv.grantType) !== grantTypeFilter) return false;
+    if (showOverOnly && !r.lv.isOver) return false;
+    return true;
+  });
+
+  if (!rows.length) { showToast('내보낼 데이터가 없습니다.', true); return; }
+
+  const header = ['No','성명','사번','팀','기준일','근속','연차구분','발생연차','발생시간','사용연차','사용반차','사용시간','잔여시간','잔여일수','사용율(%)'];
+  const dataRows = rows.map((r, i) => {
+    const { e, lv, isResigned } = r;
+    const tenure = calcTenure(e);
+    const baseDate = e.transferDate ? `${e.transferDate}(전보)` : (e.joinDate || '-');
+    return [
+      i+1,
+      `${e.name}${isResigned?'(퇴사)':''}`,
+      e.empId || '-',
+      e.team || '',
+      baseDate,
+      `${tenure}개월`,
+      lv.grantType,
+      `${lv.granted}일`,
+      `${lv.grantedHours}h`,
+      `${lv.usedAnnual}일`,
+      `${lv.usedHalf}회`,
+      `${lv.usedHours}h`,
+      `${lv.remainHours}h${lv.isOver?' 초과':''}`,
+      `${lv.remain}일`,
+      lv.pct
+    ];
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet([header, ...dataRows]);
+  ws['!cols'] = [{wch:5},{wch:10},{wch:10},{wch:14},{wch:16},{wch:8},{wch:16},{wch:9},{wch:9},{wch:9},{wch:9},{wch:9},{wch:10},{wch:9},{wch:8}];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, `${year}년 연차관리`);
+  XLSX.writeFile(wb, `연차관리_${year}년.xlsx`);
+  showToast(`✅ ${year}년 연차관리 엑셀 다운로드 완료 (${rows.length}명)`);
 }
 
 function getAlertBadge(name, year, month) {
