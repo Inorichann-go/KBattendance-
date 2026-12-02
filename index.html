@@ -11725,8 +11725,8 @@ function renderCallRankView(){
     dayIN: p.S||0, dayOB: p.T||0, dayTotal: (p.S||0)+(p.T||0)
   });
 
-  const jehuGroup       = res.persons.filter(p=>(p.team||'').startsWith('제휴상담')).map(withMetrics);
-  const janggiAll       = res.persons.filter(p=>(p.team||'').startsWith('장기사고'));
+  const jehuGroup       = res.persons.filter(p=>(p.team||'').startsWith('제휴')).map(withMetrics);
+  const janggiAll       = res.persons.filter(p=>(p.team||'').startsWith('사고'));
   const janggiGroup     = janggiAll.filter(p=>!isJanggi4h(p)).map(withMetrics);
   const childcareGroup  = janggiAll.filter(p=>isJanggi4h(p)).map(withMetrics);
 
