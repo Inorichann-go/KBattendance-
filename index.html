@@ -5828,28 +5828,37 @@ const MONTHLY_NG_TYPES = new Set(['결근','병가휴직','가족돌봄휴직','
 // 비례연차(80% 미만 출근 시 비례발생) 대상 결근유형: 산휴·육아휴직은 제외(연차 그대로 발생)
 const PROP_NG_TYPES    = new Set(['결근','병가','병가휴직','가족돌봄','가족돌봄휴직']);
 
+// 만근 체크: 결근(직접입력 또는 leaveHistory상 '결근' 타입)은 구간 중 하루만 있어도 미발생.
+// 병가휴직/가족돌봄휴직/육아휴직/산휴 등 휴직성 타입은 구간 전체(모든 날)가 휴직으로
+// 통으로 덮인 경우에만 미발생으로 보고, 일부만 겹치면 그 달은 발생(만근)으로 처리함.
 function hasAbsentInRange(name, startDate, endDate) {
   const emp = employees.find(e => e.name === name);
   const cur = new Date(startDate);
   const end = new Date(endDate);
+  let totalDays = 0, leaveCoveredDays = 0;
   while (cur < end) {
     const y = cur.getFullYear(), m = cur.getMonth()+1, d = cur.getDate();
+    totalDays++;
     // 결근 직접입력 체크
     if (getAtt(name, y, m, d) === '결근') return true;
-    // leaveHistory 병가휴직 등 체크
+    // leaveHistory 체크
     if (emp) {
       const target = new Date(y, m-1, d);
-      const onLeave = (emp.leaveHistory||[]).some(l => {
-        if (!MONTHLY_NG_TYPES.has(l.type)) return false;
+      let isAbsentType = false, isLeaveType = false;
+      (emp.leaveHistory||[]).forEach(l => {
+        if (!MONTHLY_NG_TYPES.has(l.type)) return;
         const s = new Date(l.startDate.replace(/-/g,'/'));
         const e = l.endDate ? new Date(l.endDate.replace(/-/g,'/')) : new Date('9999/12/31');
-        return target >= s && target <= e;
+        if (target < s || target > e) return;
+        if (l.type === '결근') isAbsentType = true; else isLeaveType = true;
       });
-      if (onLeave) return true;
+      // leaveHistory상 '결근' 타입도 하루만 있어도 미발생
+      if (isAbsentType) return true;
+      if (isLeaveType) leaveCoveredDays++;
     }
     cur.setDate(cur.getDate() + 1);
   }
-  return false;
+  return totalDays > 0 && leaveCoveredDays === totalDays;
 }
 
 // 기간 내 실일수 계산 (비례연차용: 결근+병가+leaveHistory 모두 공제, 달력일수 기준)
