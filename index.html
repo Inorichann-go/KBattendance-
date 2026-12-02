@@ -11133,9 +11133,93 @@ let callSummaryRefDate = null;
 let callSummaryTeamFilter = '';
 let callSummarySearch = '';
 function callNameKey(n){ return String(n||'').trim().toLowerCase(); }
+function callEvalThresholdDefaults(){
+  return {
+    제휴상담: { cpd:{good:100, mid:90}, ct:{good:18000, mid:16200}, att:{good:300, mid:240} },
+    장기사고: { cpd:{good:130, mid:120}, ct:{good:18000, mid:16200}, att:{good:300, mid:240} }
+  };
+}
 function callEnsureSummaryStore(){
   callStatsStore.roster = callStatsStore.roster || [];
   callStatsStore.periods = callStatsStore.periods || [];
+  if(!callStatsStore.evalThresholds) callStatsStore.evalThresholds = callEvalThresholdDefaults();
+  ['제휴상담','장기사고'].forEach(team=>{
+    callStatsStore.evalThresholds[team] = callStatsStore.evalThresholds[team] || callEvalThresholdDefaults()[team];
+    ['cpd','ct','att'].forEach(m=>{
+      callStatsStore.evalThresholds[team][m] = callStatsStore.evalThresholds[team][m] || callEvalThresholdDefaults()[team][m];
+    });
+  });
+}
+/* 값이 가리키는 팀(제휴상담/장기사고)을 알아내서 평가 기준값과 비교 → ● 우수 / ▲ 보통 / ✖ 미달 아이콘을 숫자 앞에 붙임.
+   기준이 없거나(실효OB 등) 전체 평균·합계처럼 팀이 섞인 행이면 아이콘 없이 숫자만 표시 */
+function callEvalGroupKeyOf(o){
+  if(o.team){
+    const t = String(o.team);
+    if(t.startsWith('제휴')) return '제휴상담';
+    if(t.startsWith('사고')) return '장기사고';
+    return null;
+  }
+  if(o.label){
+    if(o.label.startsWith('제휴상담')) return '제휴상담';
+    if(o.label.startsWith('장기사고')) return '장기사고';
+  }
+  return null;
+}
+function callEvalCell(value, groupKey, metric, fmtFn){
+  const label = fmtFn(value);
+  const th = groupKey && callStatsStore.evalThresholds && callStatsStore.evalThresholds[groupKey] && callStatsStore.evalThresholds[groupKey][metric];
+  if(!th) return label;
+  let icon;
+  if(value >= th.good) icon = '<span style="color:#2a9a6e;" title="우수">●</span>';
+  else if(value >= th.mid) icon = '<span style="color:#cc9900;" title="보통">▲</span>';
+  else icon = '<span style="color:var(--danger);" title="미달">✖</span>';
+  return `${icon} ${label}`;
+}
+function callParseHMS(str){
+  const s = String(str||'').trim();
+  const m = s.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
+  if(m) return Number(m[1])*3600 + Number(m[2])*60 + Number(m[3]||0);
+  const n = Number(s);
+  return isFinite(n) ? n : 0;
+}
+function callEvalSetThreshold(team, metric, tier, raw, isTime){
+  if(!isAdminMode()){ setTimeout(renderCallSummaryRefresh, 0); return; }
+  callEnsureSummaryStore();
+  callStatsStore.evalThresholds[team][metric][tier] = isTime ? callParseHMS(raw) : (Number(raw)||0);
+  saveCallStatsData();
+  setTimeout(renderCallSummaryRefresh, 0);
+}
+function renderCallEvalThresholdSection(){
+  const isAdmin = isAdminMode();
+  const th = callStatsStore.evalThresholds;
+  const inp = (team, metric, tier, isTime) => {
+    const v = th[team][metric][tier];
+    return `<input type="text" value="${isTime?callFmtSec(v):v}" style="width:84px;border:1px solid var(--border-strong);border-radius:4px;padding:3px 6px;font-size:11px;" ${isAdmin?'':'disabled'} onchange="callEvalSetThreshold('${team}','${metric}','${tier}',this.value,${isTime})">`;
+  };
+  const row = (metric, label, isTime) => `<tr>
+      <td class="cs-label">${label}</td>
+      <td>${inp('제휴상담',metric,'good',isTime)}</td>
+      <td>${inp('제휴상담',metric,'mid',isTime)}</td>
+      <td class="cs-sep">${inp('장기사고',metric,'good',isTime)}</td>
+      <td>${inp('장기사고',metric,'mid',isTime)}</td>
+    </tr>`;
+  return `<details class="duty-report-section" id="csEvalThresholdBox">
+    <summary class="duty-report-section-title" style="cursor:pointer;margin:0;">⚙️ 평가 기준 설정 · CPD·CT·ATT를 ● 우수 / ▲ 보통 / ✖ 미달로 표시하는 기준값이에요(제휴상담·장기사고 따로)</summary>
+    <div style="margin-top:10px;overflow:auto;">
+      <table class="duty-table" style="font-size:11px;">
+        <thead>
+          <tr><th rowspan="2">지표</th><th colspan="2">제휴상담</th><th colspan="2" class="cs-sep">장기사고</th></tr>
+          <tr><th>우수 기준(이상)</th><th>보통 기준(이상)</th><th class="cs-sep">우수 기준(이상)</th><th>보통 기준(이상)</th></tr>
+        </thead>
+        <tbody>
+          ${row('cpd','CPD',false)}
+          ${row('ct','CT',true)}
+          ${row('att','ATT',true)}
+        </tbody>
+      </table>
+      <div class="duty-month-hint" style="margin-top:6px;">값 이상이면 ● 우수, 보통 기준 이상이면 ▲ 보통, 그 미만이면 ✖ 미달로 표시돼요. CT·ATT는 "4:30:00"처럼 시:분:초로 입력하세요.</div>
+    </div>
+  </details>`;
 }
 /* 근태상세 > 육아단축 탭 이력(employees[].parentalLeave)에서 그대로 가져옴.
    sabun을 안 채워서 아래 computeCallSummary의 이름 매칭(fallback)으로 연결됨.
@@ -11571,7 +11655,8 @@ function onCallSummarySearch(v){
 }
 function callSummaryCells(o){
   const n = callFmtNum, t = callFmtSec;
-  return `<td class="cs-em">${n(o.F)}</td><td>${t(o.G)}</td><td>${t(o.H)}</td>
+  const gk = callEvalGroupKeyOf(o);
+  return `<td class="cs-em">${callEvalCell(o.F, gk, 'cpd', n)}</td><td>${callEvalCell(o.G, gk, 'ct', t)}</td><td>${callEvalCell(o.H, gk, 'att', t)}</td>
     <td class="cs-sep">${n(o.I)}</td><td>${n(o.J)}</td><td>${n(o.K)}</td><td class="cs-em">${n(o.L)}</td>
     <td class="cs-sep">${t(o.M)}</td><td>${t(o.N)}</td><td>${t(o.O)}</td>
     <td class="cs-sep">${t(o.P)}</td><td>${t(o.Q)}</td><td>${t(o.R)}</td>
@@ -11609,7 +11694,7 @@ function renderCallSummaryView(){
       <button class="btn-primary" id="csPeriodSaveBtn" onclick="callSummarySavePeriod()">기간 추가</button>
     </div>`:''}
   </details>`;
-  if(!period) return `<div class="duty-report-view">${periodEditor}${renderCallSummaryDataManageSection()}</div>`;
+  if(!period) return `<div class="duty-report-view">${periodEditor}${renderCallEvalThresholdSection()}${renderCallSummaryDataManageSection()}</div>`;
 
   const ref = (callSummaryRefDate && callSummaryRefDate>=period.start && callSummaryRefDate<=period.end) ? callSummaryRefDate : callSummaryDefaultRef(period);
   callSummaryRefDate = ref;
@@ -11700,6 +11785,8 @@ function renderCallSummaryView(){
     ${renderCallChildcareSection(ref)}
 
     ${periodEditor}
+
+    ${renderCallEvalThresholdSection()}
 
     ${renderCallSummaryDataManageSection()}
   </div>`;
