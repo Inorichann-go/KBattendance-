@@ -756,13 +756,14 @@
   .duty-report-row2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;}
   .duty-report-row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px;align-items:start;}
   .duty-report-row3 .duty-report-section{margin-bottom:0;padding:10px;min-width:0;}
-  .call-rank-table{font-size:9.5px;}
-  .call-rank-table th,.call-rank-table td{padding:3px 3px;text-align:right;font-variant-numeric:tabular-nums;}
-  .call-rank-table th{text-align:center;white-space:normal;line-height:1.2;}
+  .call-rank-table{font-size:12px;}
+  .call-rank-table th,.call-rank-table td{padding:7px 6px;text-align:right;font-variant-numeric:tabular-nums;}
+  .call-rank-table th{text-align:center;white-space:normal;line-height:1.3;}
   .call-rank-table td.cs-label{text-align:left;font-weight:700;white-space:nowrap;}
   .call-rank-table .cs-sep{border-left:2px solid var(--border-strong);}
   .call-rank-table td.cs-em{font-weight:800;}
   .call-rank-table td.cs-rank{background:var(--accent-light);font-weight:700;text-align:center;}
+  .call-rank-table .call-rank-ob{width:48px;max-width:48px;}
   @media (max-width: 980px){ .duty-report-row3{grid-template-columns:1fr;} }
   .duty-report-row2 .duty-report-section{margin-bottom:0;}
   .duty-warn-box{background:var(--warning-soft);border:1px solid #f1dcaa;border-radius:var(--radius);padding:12px 16px;margin:14px 0;}
@@ -11150,8 +11151,9 @@ function callEnsureSummaryStore(){
     });
   });
 }
-/* 값이 가리키는 팀(제휴상담/장기사고)을 알아내서 평가 기준값과 비교 → ● 우수 / ▲ 보통 / ✖ 미달 아이콘을 숫자 앞에 붙임.
-   기준이 없거나(실효OB 등) 전체 평균·합계처럼 팀이 섞인 행이면 아이콘 없이 숫자만 표시 */
+/* 값이 가리키는 팀(제휴상담/장기사고)을 알아내서 평가 기준값과 비교 →
+   초록/노랑/빨강 ● 기호만 표시(숫자는 안 보여줌).
+   기준이 없거나(실효OB 등) 전체 평균·합계처럼 팀이 섞인 행이면 숫자만 표시 */
 function callEvalGroupKeyOf(o){
   if(o.team){
     const t = String(o.team);
@@ -11166,14 +11168,13 @@ function callEvalGroupKeyOf(o){
   return null;
 }
 function callEvalCell(value, groupKey, metric, fmtFn){
-  const label = fmtFn(value);
   const th = groupKey && callStatsStore.evalThresholds && callStatsStore.evalThresholds[groupKey] && callStatsStore.evalThresholds[groupKey][metric];
-  if(!th) return label;
-  let icon;
-  if(value >= th.good) icon = '<span style="color:#2a9a6e;" title="우수">●</span>';
-  else if(value >= th.mid) icon = '<span style="color:#cc9900;" title="보통">▲</span>';
-  else icon = '<span style="color:var(--danger);" title="미달">✖</span>';
-  return `${icon} ${label}`;
+  if(!th) return fmtFn(value);
+  let color, title;
+  if(value >= th.good){ color = '#2a9a6e'; title = '우수'; }
+  else if(value >= th.mid){ color = '#cc9900'; title = '보통'; }
+  else { color = 'var(--danger)'; title = '미달'; }
+  return `<span style="color:${color};font-size:16px;line-height:1;" title="${title}">●</span>`;
 }
 function callParseHMS(str){
   const s = String(str||'').trim();
@@ -11204,7 +11205,7 @@ function renderCallEvalThresholdSection(){
       <td>${inp('장기사고',metric,'mid',isTime)}</td>
     </tr>`;
   return `<details class="duty-report-section" id="csEvalThresholdBox">
-    <summary class="duty-report-section-title" style="cursor:pointer;margin:0;">⚙️ 평가 기준 설정 · CPD·CT·ATT를 ● 우수 / ▲ 보통 / ✖ 미달로 표시하는 기준값이에요(제휴상담·장기사고 따로)</summary>
+    <summary class="duty-report-section-title" style="cursor:pointer;margin:0;">⚙️ 평가 기준 설정 · CPD·CT·ATT를 초록/노랑/빨강 ● 기호(우수/보통/미달)로 표시하는 기준값이에요(제휴상담·장기사고 따로)</summary>
     <div style="margin-top:10px;overflow:auto;">
       <table class="duty-table" style="font-size:11px;">
         <thead>
@@ -11217,7 +11218,7 @@ function renderCallEvalThresholdSection(){
           ${row('att','ATT',true)}
         </tbody>
       </table>
-      <div class="duty-month-hint" style="margin-top:6px;">값 이상이면 ● 우수, 보통 기준 이상이면 ▲ 보통, 그 미만이면 ✖ 미달로 표시돼요. CT·ATT는 "4:30:00"처럼 시:분:초로 입력하세요.</div>
+      <div class="duty-month-hint" style="margin-top:6px;">값 이상이면 <span style="color:#2a9a6e;">●</span> 우수, 보통 기준 이상이면 <span style="color:#cc9900;">●</span> 보통, 그 미만이면 <span style="color:var(--danger);">●</span> 미달로 숫자 없이 기호만 표시돼요. CT·ATT는 "4:30:00"처럼 시:분:초로 입력하세요.</div>
     </div>
   </details>`;
 }
@@ -11269,6 +11270,16 @@ function callFmtSec(sec){
   return `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
 }
 function callFmtNum(v){ return (!v || !isFinite(v)) ? '0.0' : v.toFixed(1); }
+/* 상담사 명단 입사일이 엑셀 일련번호(숫자)로 그대로 들어와 있는 경우 YYYY-MM-DD로 변환해서 보여줌 */
+function callFmtHireDate(v){
+  if(!v) return '';
+  const s = String(v).trim();
+  if(/^\d+(\.\d+)?$/.test(s)){
+    const d = evalExcelSerialToDate(Number(s));
+    if(d && !isNaN(d)) return dutyFmtDate(d);
+  }
+  return s;
+}
 function callDatesBetween(start, end){
   const out = []; if(!start || !end || start>end) return out;
   const d = new Date(start+'T00:00:00'), e = new Date(end+'T00:00:00');
@@ -11590,7 +11601,9 @@ async function onCallRosterImport(ev){
       const team = CALL_TEAMS.includes(rawTeam.replace(/\s/g,'')) ? rawTeam.replace(/\s/g,'') : callTeamFromRaw(rawTeam);
       if(!team) badTeam.push(`${name}(${rawTeam||'팀 없음'})`);
       const h = col.hire>=0 ? r[col.hire] : null;
-      const hire = h instanceof Date ? dutyFmtDate(h) : (h ? (callNormalizePastedDate(h) || String(h)) : '');
+      const hire = h instanceof Date ? dutyFmtDate(h)
+        : typeof h==='number' ? dutyFmtDate(evalExcelSerialToDate(h))
+        : (h ? (callNormalizePastedDate(h) || String(h)) : '');
       const prev = prevBySabun[String(sab).trim()] || {};
       people.push({ sabun: String(sab).trim(), name: String(name).trim(), team, hireDate: hire, shortTime: !!prev.shortTime });
     });
@@ -11712,7 +11725,7 @@ function renderCallSummaryView(){
     const search = escapeHtml(`${p.name} ${p.sabun} ${p.team}`);
     const hidden = callSummarySearch && !search.includes(callSummarySearch) ? ' style="display:none;"' : '';
     const tip = `근무일수 ${p.workDays.toFixed(2)}일 (휴무 ${p.offDays}일, 근태차감 ${Math.round(p.attMin)}분${p.shortTime?', 단시간 240분 기준':''})`;
-    return `<tr data-search="${search}"${hidden}><td class="cs-label" title="${tip}">${escapeHtml(p.name)}</td><td>${escapeHtml(p.sabun)}</td><td>${escapeHtml(p.team)}</td><td>${escapeHtml(p.hireDate||'')}</td><td title="${tip}">${p.workDays.toFixed(1)}</td>${callSummaryCells(p)}</tr>`;
+    return `<tr data-search="${search}"${hidden}><td class="cs-label" title="${tip}">${escapeHtml(p.name)}</td><td>${escapeHtml(p.sabun)}</td><td>${escapeHtml(p.team)}</td><td>${escapeHtml(callFmtHireDate(p.hireDate))}</td><td title="${tip}">${p.workDays.toFixed(1)}</td>${callSummaryCells(p)}</tr>`;
   }).join('');
   const chips = ['', ...CALL_TEAMS].map(t=>`<button class="category-chip ${callSummaryTeamFilter===t?'active':''}" onclick="onCallSummaryFilter('${t}')">${t?escapeHtml(CALL_TEAM_LABEL(t)):'전체'}</button>`).join('');
 
@@ -11722,7 +11735,7 @@ function renderCallSummaryView(){
       <td><input class="call-edit-input call-raw-input" value="${escapeHtml(p.name)}" size="8" onchange="callRosterEdit(${i},'name',this.value)" ${isAdmin?'':'disabled'}></td>
       <td><input class="call-edit-input call-raw-input" value="${escapeHtml(p.sabun)}" size="9" onchange="callRosterEdit(${i},'sabun',this.value)" ${isAdmin?'':'disabled'}></td>
       <td><select class="duty-month-select" onchange="callRosterEdit(${i},'team',this.value)" ${isAdmin?'':'disabled'}>${teamOpts(p.team)}</select></td>
-      <td><input class="call-edit-input call-raw-input" value="${escapeHtml(p.hireDate||'')}" size="10" onchange="callRosterEdit(${i},'hireDate',this.value)" ${isAdmin?'':'disabled'}></td>
+      <td><input class="call-edit-input call-raw-input" value="${escapeHtml(callFmtHireDate(p.hireDate))}" size="10" onchange="callRosterEdit(${i},'hireDate',this.value)" ${isAdmin?'':'disabled'}></td>
       <td><input type="checkbox" ${p.shortTime?'checked':''} onchange="callRosterEdit(${i},'shortTime',this.checked)" ${isAdmin?'':'disabled'}></td>
     </tr>`).join('');
   const notIn = res.notInRoster.map(x=>`<li class="center-row"><span style="flex:1;font-size:12px;">${escapeHtml(x.name)} · ${escapeHtml(x.sabun)} · ${escapeHtml(x.rawTeam)}</span>
@@ -11839,8 +11852,8 @@ function renderCallRankView(){
         <th colspan="3" class="cs-sep">${ref}(${dow})</th>
       </tr>
       <tr>
-        <th>IN</th><th>콜백+OB</th><th>일평균</th>
-        <th class="cs-sep">IN</th><th>콜백+OB</th><th>Total</th>
+        <th>IN</th><th class="call-rank-ob">OB</th><th>일평균</th>
+        <th class="cs-sep">IN</th><th class="call-rank-ob">OB</th><th>Total</th>
       </tr>
     </thead>`;
 
@@ -11849,18 +11862,16 @@ function renderCallRankView(){
     const body = rows.map((p,i)=>`<tr>
         <td class="cs-label">${escapeHtml(p.name)}</td>
         <td>${callFmtNum(p.rankIN)}</td>
-        <td>${callFmtNum(p.rankOB)}</td>
+        <td class="call-rank-ob">${callFmtNum(p.rankOB)}</td>
         <td class="cs-em">${callFmtNum(p.rankTotal)}</td>
         <td class="cs-rank cs-sep">${i+1}위</td>
         <td class="cs-sep">${callFmtNum(p.dayIN)}</td>
-        <td>${callFmtNum(p.dayOB)}</td>
+        <td class="call-rank-ob">${callFmtNum(p.dayOB)}</td>
         <td class="cs-em">${callFmtNum(p.dayTotal)}</td>
       </tr>`).join('');
     return `<div class="duty-report-section">
       <div class="duty-report-section-title" style="margin-bottom:8px;">${title} (${rows.length}명)</div>
-      <div class="duty-table-scroll" style="max-height:600px;">
-        <table class="duty-table call-rank-table">${tableHead}<tbody>${body || `<tr><td colspan="8" style="padding:18px;color:var(--text-faint);">대상자가 없어요.</td></tr>`}</tbody></table>
-      </div>
+      <table class="duty-table call-rank-table">${tableHead}<tbody>${body || `<tr><td colspan="8" style="padding:18px;color:var(--text-faint);">대상자가 없어요.</td></tr>`}</tbody></table>
     </div>`;
   }
 
@@ -11872,7 +11883,7 @@ function renderCallRankView(){
       <button class="nav-btn" onclick="callSummaryStepRef(-1)">‹</button>
       <input type="date" class="duty-month-select" value="${ref}" min="${period.start}" max="${period.end}" onchange="callSummarySetRef(this.value)">
       <button class="nav-btn" onclick="callSummaryStepRef(1)">›</button>
-      <span class="duty-month-hint" style="flex-basis:auto;">종합현황 탭에서 이미 보정된 실적을 그대로 가져와요. 콜백+OB는 OB(인센) 기준, TOTAL_평균/Total은 IN+콜백+OB예요.</span>
+      <span class="duty-month-hint" style="flex-basis:auto;">종합현황 탭에서 이미 보정된 실적을 그대로 가져와요. OB는 OB(인센) 기준, TOTAL_평균/Total은 IN+OB예요.</span>
     </div>
     <div class="duty-report-row3">
       ${buildTable('🤝 제휴상담 실적순위', jehuGroup)}
