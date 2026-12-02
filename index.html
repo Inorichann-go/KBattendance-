@@ -757,9 +757,9 @@
   .duty-report-row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px;align-items:start;}
   .duty-report-row3 .duty-report-section{margin-bottom:0;padding:10px;min-width:0;}
   .call-rank-table{font-size:12px;}
-  .call-rank-table th,.call-rank-table td{padding:7px 6px;text-align:right;font-variant-numeric:tabular-nums;}
-  .call-rank-table th{text-align:center;white-space:normal;line-height:1.3;}
-  .call-rank-table td.cs-label{text-align:left;font-weight:700;white-space:nowrap;}
+  .call-rank-table th,.call-rank-table td{padding:7px 6px;text-align:center;font-variant-numeric:tabular-nums;}
+  .call-rank-table th{white-space:normal;line-height:1.3;}
+  .call-rank-table td.cs-label{text-align:center;font-weight:700;white-space:nowrap;}
   .call-rank-table .cs-sep{border-left:2px solid var(--border-strong);}
   .call-rank-table td.cs-em{font-weight:800;}
   .call-rank-table td.cs-rank{background:var(--accent-light);font-weight:700;text-align:center;}
@@ -781,7 +781,7 @@
   .duty-report-table.call-day-table th{padding:6px 8px;}
   .call-edit-input{
     border:1px solid transparent;border-radius:5px;background:transparent;font-size:11.5px;font-family:inherit;
-    width:100%;padding:3px 5px;color:var(--text);
+    width:100%;padding:3px 5px;color:var(--text);text-align:center;
   }
   .call-edit-input:hover{border-color:var(--border-strong);}
   .call-edit-input:focus{outline:none;border-color:var(--accent);background:var(--bg-card);}
@@ -792,9 +792,8 @@
   .call-add-row input[type=text]{flex:1;}
   .call-add-row input[type=number]{width:90px;}
   .cs-table{font-size:11px;}
-  .cs-table th,.cs-table td{padding:4px 6px;text-align:right;font-variant-numeric:tabular-nums;}
-  .cs-table th{text-align:center;}
-  .cs-table td.cs-label{text-align:left;font-weight:700;white-space:nowrap;position:sticky;left:0;background:var(--bg-card);z-index:1;}
+  .cs-table th,.cs-table td{padding:4px 6px;text-align:center;font-variant-numeric:tabular-nums;}
+  .cs-table td.cs-label{text-align:center;font-weight:700;white-space:nowrap;position:sticky;left:0;background:var(--bg-card);z-index:1;}
   .cs-table .cs-sep{border-left:2px solid var(--border-strong);}
   .cs-table td.cs-em{font-weight:800;}
   .cs-table th.cs-day{background:#eef2ff;}
@@ -805,8 +804,7 @@
   .cs-table tr.cs-avg td.cs-label,.cs-table tr.cs-group td.cs-label{background:var(--bg-card-2);}
   .call-raw-table th{max-width:120px;white-space:normal;line-height:1.3;}
   .call-raw-table td{padding:1px 2px !important;}
-  .call-raw-input{width:auto;text-align:left;height:24px;font-size:11px;}
-  .call-raw-input.num{text-align:right;}
+  .call-raw-input{width:auto;text-align:center;height:24px;font-size:11px;}
   .call-raw-table .call-raw-del{position:sticky;left:0;z-index:1;background:var(--bg-card);width:32px;}
   .call-raw-table th.call-raw-del{z-index:3;background:var(--bg-card-2);}
   .category-chips{display:flex;gap:6px;}
@@ -10644,7 +10642,7 @@ function renderCallDayTable(kind, label){
   const total = names.reduce((s,n)=>s+(Number(day[n])||0),0);
   const k = escapeHtml(kind);
   const rows = names.map(n=>`<tr>
-      <td style="text-align:left;">${escapeHtml(n)}</td>
+      <td>${escapeHtml(n)}</td>
       <td><input type="number" step="any" class="call-edit-input" value="${escapeHtml(String(day[n]))}" data-name="${escapeHtml(n)}" onchange="callEditValue('${k}', this.dataset.name, this.value)" ${isAdmin?'':'disabled'}></td>
       <td>${isAdmin?`<button class="eval-row-delete-btn" title="삭제" data-name="${escapeHtml(n)}" onclick="callDeleteName('${k}', this.dataset.name)">✕</button>`:''}</td>
     </tr>`).join('');
@@ -10655,7 +10653,7 @@ function renderCallDayTable(kind, label){
     </div>
     <div class="duty-table-scroll" style="max-height:360px;">
       <table class="duty-report-table call-day-table">
-        <thead><tr><th style="text-align:left;">이름</th><th style="width:120px;">값</th><th style="width:44px;"></th></tr></thead>
+        <thead><tr><th>이름</th><th style="width:120px;">값</th><th style="width:44px;"></th></tr></thead>
         <tbody>${rows || `<tr><td colspan="3" style="color:var(--text-faint);padding:18px;">이 날짜에 입력된 값이 없어요. 파일을 올리거나 아래에서 직접 추가하세요.</td></tr>`}</tbody>
       </table>
     </div>
@@ -11134,9 +11132,11 @@ let callSummaryRefDate = null;
 let callSummaryTeamFilter = '';
 let callSummarySearch = '';
 function callNameKey(n){ return String(n||'').trim().toLowerCase(); }
+const CALL_EVAL_GROUPS = ['전체','제휴상담','장기사고'];
 function callEvalThresholdDefaults(){
   return {
-    제휴상담: { cpd:{good:100, mid:90}, ct:{good:18000, mid:16200}, att:{good:300, mid:240} },
+    전체:     { cpd:{good:110, mid:100}, ct:{good:18000, mid:16200}, att:{good:300, mid:240} },
+    제휴상담: { cpd:{good:100, mid:90},  ct:{good:18000, mid:16200}, att:{good:300, mid:240} },
     장기사고: { cpd:{good:130, mid:120}, ct:{good:18000, mid:16200}, att:{good:300, mid:240} }
   };
 }
@@ -11144,16 +11144,15 @@ function callEnsureSummaryStore(){
   callStatsStore.roster = callStatsStore.roster || [];
   callStatsStore.periods = callStatsStore.periods || [];
   if(!callStatsStore.evalThresholds) callStatsStore.evalThresholds = callEvalThresholdDefaults();
-  ['제휴상담','장기사고'].forEach(team=>{
+  CALL_EVAL_GROUPS.forEach(team=>{
     callStatsStore.evalThresholds[team] = callStatsStore.evalThresholds[team] || callEvalThresholdDefaults()[team];
     ['cpd','ct','att'].forEach(m=>{
       callStatsStore.evalThresholds[team][m] = callStatsStore.evalThresholds[team][m] || callEvalThresholdDefaults()[team][m];
     });
   });
 }
-/* 값이 가리키는 팀(제휴상담/장기사고)을 알아내서 평가 기준값과 비교 →
-   초록/노랑/빨강 ● 기호만 표시(숫자는 안 보여줌).
-   기준이 없거나(실효OB 등) 전체 평균·합계처럼 팀이 섞인 행이면 숫자만 표시 */
+/* 값이 가리키는 그룹(전체/제휴상담/장기사고)을 알아내서 평가 기준값과 비교 →
+   초록/노랑/빨강 ● 기호만 표시(숫자는 안 보여줌). 실효OB 등 기준이 없는 팀 행만 숫자로 표시 */
 function callEvalGroupKeyOf(o){
   if(o.team){
     const t = String(o.team);
@@ -11164,6 +11163,7 @@ function callEvalGroupKeyOf(o){
   if(o.label){
     if(o.label.startsWith('제휴상담')) return '제휴상담';
     if(o.label.startsWith('장기사고')) return '장기사고';
+    if(o.label==='평균' || o.label==='합계') return '전체';
   }
   return null;
 }
@@ -11199,18 +11199,20 @@ function renderCallEvalThresholdSection(){
   };
   const row = (metric, label, isTime) => `<tr>
       <td class="cs-label">${label}</td>
-      <td>${inp('제휴상담',metric,'good',isTime)}</td>
+      <td>${inp('전체',metric,'good',isTime)}</td>
+      <td>${inp('전체',metric,'mid',isTime)}</td>
+      <td class="cs-sep">${inp('제휴상담',metric,'good',isTime)}</td>
       <td>${inp('제휴상담',metric,'mid',isTime)}</td>
       <td class="cs-sep">${inp('장기사고',metric,'good',isTime)}</td>
       <td>${inp('장기사고',metric,'mid',isTime)}</td>
     </tr>`;
   return `<details class="duty-report-section" id="csEvalThresholdBox">
-    <summary class="duty-report-section-title" style="cursor:pointer;margin:0;">⚙️ 평가 기준 설정 · CPD·CT·ATT를 초록/노랑/빨강 ● 기호(우수/보통/미달)로 표시하는 기준값이에요(제휴상담·장기사고 따로)</summary>
+    <summary class="duty-report-section-title" style="cursor:pointer;margin:0;">⚙️ 평가 기준 설정 · CPD·CT·ATT를 초록/노랑/빨강 ● 기호(우수/보통/미달)로 표시하는 기준값이에요(전체·제휴상담·장기사고 따로)</summary>
     <div style="margin-top:10px;overflow:auto;">
       <table class="duty-table" style="font-size:11px;">
         <thead>
-          <tr><th rowspan="2">지표</th><th colspan="2">제휴상담</th><th colspan="2" class="cs-sep">장기사고</th></tr>
-          <tr><th>우수 기준(이상)</th><th>보통 기준(이상)</th><th class="cs-sep">우수 기준(이상)</th><th>보통 기준(이상)</th></tr>
+          <tr><th rowspan="2">지표</th><th colspan="2">전체(평균·합계)</th><th colspan="2" class="cs-sep">제휴상담</th><th colspan="2" class="cs-sep">장기사고</th></tr>
+          <tr><th>우수 기준(이상)</th><th>보통 기준(이상)</th><th class="cs-sep">우수 기준(이상)</th><th>보통 기준(이상)</th><th class="cs-sep">우수 기준(이상)</th><th>보통 기준(이상)</th></tr>
         </thead>
         <tbody>
           ${row('cpd','CPD',false)}
@@ -11634,7 +11636,7 @@ function renderCallChildcareSection(ref){
     .filter(c => !ref || !c.end || c.end >= ref)
     .sort((a,b)=>(a.start||'').localeCompare(b.start||''));
   const rows = list.map(c=>`<tr>
-      <td style="text-align:left;font-weight:600;">${escapeHtml(c.name)}</td>
+      <td style="font-weight:600;">${escapeHtml(c.name)}</td>
       <td>${escapeHtml(c.start||'')}</td>
       <td>${escapeHtml(c.end||'')}</td>
       <td>${c.hours}시간</td>
