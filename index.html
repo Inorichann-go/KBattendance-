@@ -2570,6 +2570,8 @@
 <div id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 // ══════════════════════════════
 //  데이터 & 상수
@@ -12030,7 +12032,7 @@ function renderCallRankView(){
       </tr>
     </thead>`;
 
-  function buildTable(title, group){
+  function buildTable(title, group, key){
     const rows = [...group].sort((a,b)=>b.rankTotal-a.rankTotal);
     const body = rows.map((p,i)=>`<tr>
         <td class="cs-label">${escapeHtml(p.name)}</td>
@@ -12043,8 +12045,14 @@ function renderCallRankView(){
         <td class="cs-em">${callFmtNum(p.dayTotal)}</td>
       </tr>`).join('');
     return `<div class="duty-report-section">
-      <div class="duty-report-section-title" style="margin-bottom:8px;">${title} (${rows.length}명)</div>
-      <table class="duty-table call-rank-table">${tableHead}<tbody>${body || `<tr><td colspan="8" style="padding:18px;color:var(--text-faint);">대상자가 없어요.</td></tr>`}</tbody></table>
+      <div class="duty-report-section-title" style="margin-bottom:8px;justify-content:space-between;">
+        <span>${title} (${rows.length}명)</span>
+        <button class="btn-secondary" style="padding:4px 10px;font-size:11px;" onclick="downloadCallRankTablePDF('${key}', this)">📄 PDF</button>
+      </div>
+      <div id="callRankExport-${key}" style="background:#fff;">
+        <div style="font-size:13px;font-weight:700;margin-bottom:8px;">${title} · 기준일 ${ref}</div>
+        <table class="duty-table call-rank-table">${tableHead}<tbody>${body || `<tr><td colspan="8" style="padding:18px;color:var(--text-faint);">대상자가 없어요.</td></tr>`}</tbody></table>
+      </div>
     </div>`;
   }
 
@@ -12056,14 +12064,56 @@ function renderCallRankView(){
       <button class="nav-btn" onclick="callSummaryStepRef(-1)">‹</button>
       <input type="date" class="duty-month-select" value="${ref}" min="${period.start}" max="${period.end}" onchange="callSummarySetRef(this.value)">
       <button class="nav-btn" onclick="callSummaryStepRef(1)">›</button>
-      <span class="duty-month-hint" style="flex-basis:auto;">종합현황 탭에서 이미 보정된 실적을 그대로 가져와요. OB는 OB(인센) 기준, TOTAL_평균/Total은 IN+OB예요.</span>
+      <span class="duty-month-hint" style="flex-basis:auto;">종합현황 탭에서 이미 보정된 실적을 그대로 가져와요. OB는 OB(인센) 기준, TOTAL_평균/Total은 IN+OB예요. 표마다 "PDF" 버튼으로 각각 따로 받을 수 있어요.</span>
     </div>
     <div class="duty-report-row3">
-      ${buildTable('🤝 제휴상담 실적순위', jehuGroup)}
-      ${buildTable('📋 장기사고 실적순위', janggiGroup)}
-      ${buildTable('👶 단시간 근무자 실적순위', childcareGroup)}
+      ${buildTable('🤝 제휴상담 실적순위', jehuGroup, 'jehu')}
+      ${buildTable('📋 장기사고 실적순위', janggiGroup, 'janggi')}
+      ${buildTable('👶 단시간 근무자 실적순위', childcareGroup, 'childcare')}
     </div>
   </div>`;
+}
+/* 실적순위 표 1개를 캡처해서 A4(세로) 너비에 맞추고, 내용이 길면 세로로 여러 페이지에 나눠 담은 PDF로 저장 */
+async function downloadCallRankTablePDF(key, btn){
+  const el = document.getElementById(`callRankExport-${key}`);
+  if(!el) return;
+  if(typeof html2canvas==='undefined' || !window.jspdf){
+    alert('PDF 생성 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해주세요.');
+    return;
+  }
+  const prevLabel = btn ? btn.textContent : '';
+  if(btn){ btn.disabled = true; btn.textContent = '⏳'; }
+  try{
+    const canvas = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+    const { jsPDF } = window.jspdf;
+    const margin = 10; /* mm */
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const pageW = pdf.internal.pageSize.getWidth();
+    const pageH = pdf.internal.pageSize.getHeight();
+    const imgWidthMM = pageW - margin*2;
+    const pxPerMM = canvas.width / imgWidthMM;
+    const pageHeightPx = Math.floor((pageH - margin*2) * pxPerMM);
+    let y = 0, first = true;
+    while(y < canvas.height){
+      const sliceH = Math.min(pageHeightPx, canvas.height - y);
+      const slice = document.createElement('canvas');
+      slice.width = canvas.width; slice.height = sliceH;
+      slice.getContext('2d').drawImage(canvas, 0, y, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+      if(!first) pdf.addPage();
+      pdf.addImage(slice.toDataURL('image/png'), 'PNG', margin, margin, imgWidthMM, sliceH/pxPerMM);
+      y += sliceH;
+      first = false;
+    }
+    const period = callSummaryPeriod();
+    const ref = callSummaryRefDate || '';
+    const label = { jehu:'제휴상담', janggi:'장기사고', childcare:'단시간근무자' }[key] || key;
+    pdf.save(`실적순위_${label}_${period?period.name:''}_${ref}.pdf`);
+  }catch(err){
+    console.error(err);
+    alert('PDF를 만드는 중 문제가 발생했어요.');
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = prevLabel; }
+  }
 }
 </script>
 
