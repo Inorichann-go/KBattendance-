@@ -11803,9 +11803,14 @@ function renderCallSummaryRefresh(){
   if(callActiveSubTab!=='callSummary') return;
   const vc = document.getElementById('subtab-callSummary');
   if(!vc) return;
-  const openIds = ['csRosterBox','csChildcareBox'].filter(id=>document.getElementById(id) && document.getElementById(id).open);
+  const openIds = ['csRosterBox','csChildcareBox','csEvalThresholdBox','csPeriodEditor','csDataManageBox']
+    .filter(id=>document.getElementById(id) && document.getElementById(id).open);
+  const openMonthGroups = [...vc.querySelectorAll('details.call-month-group')]
+    .map((el,i)=>({i, open: el.open})).filter(x=>x.open).map(x=>x.i);
   vc.innerHTML = renderCallSummaryView();
   openIds.forEach(id=>{ const el = document.getElementById(id); if(el) el.open = true; });
+  const newMonthGroups = vc.querySelectorAll('details.call-month-group');
+  openMonthGroups.forEach(i=>{ if(newMonthGroups[i]) newMonthGroups[i].open = true; });
 }
 function onCallSummaryFilter(team){ callSummaryTeamFilter = team; renderCallSummaryRefresh(); }
 function onCallSummarySearch(v){
