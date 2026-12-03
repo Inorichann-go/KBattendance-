@@ -791,9 +791,9 @@
   }
   .call-add-row input[type=text]{flex:1;}
   .call-add-row input[type=number]{width:90px;}
-  .cs-table{font-size:11px;}
+  .cs-table{font-size:11px;table-layout:fixed;}
   .cs-table th,.cs-table td{padding:4px 6px;text-align:center;font-variant-numeric:tabular-nums;}
-  .cs-table td.cs-label{text-align:center;font-weight:700;white-space:nowrap;position:sticky;left:0;background:var(--bg-card);z-index:1;}
+  .cs-table td.cs-label{text-align:center;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:sticky;left:0;background:var(--bg-card);z-index:1;}
   .cs-table .cs-sep{border-left:2px solid var(--border-strong);}
   .cs-table td.cs-em{font-weight:800;}
   .cs-table th.cs-day{background:#eef2ff;}
@@ -11835,6 +11835,13 @@ function callSummaryCells(o){
     <td class="cs-sep cs-day">${t(o.W)}</td><td class="cs-day">${t(o.X)}</td><td class="cs-day">${t(o.Y)}</td>
     <td class="cs-sep cs-day">${t(o.Z)}</td><td class="cs-day">${t(o.AA)}</td><td class="cs-day">${t(o.AB)}</td>`;
 }
+/* 평가(3)+누적CPD(4)+누적CallTime(3)+누적ATT(3)+일CPD(4)+일CallTime(3)+일ATT(3) = 23개 칸을
+   항상 같은 너비로 고정(table-layout:fixed). 보정 토글 등으로 값의 자릿수가 바뀌어도
+   칸 너비가 흔들리지 않도록 함 */
+function callSummaryMetricColgroup(){
+  const w = [34,34,34, 44,60,60,46, 54,54,54, 54,54,54, 44,60,60,46, 54,54,54, 54,54,54];
+  return `<colgroup>${w.map(px=>`<col style="width:${px}px;">`).join('')}</colgroup>`;
+}
 function callSummaryHead(firstCols, ref){
   const d = new Date(ref+'T00:00:00');
   return `<thead>
@@ -11917,7 +11924,10 @@ function renderCallSummaryView(){
     <div class="duty-report-section">
       <div class="duty-report-section-title">📊 실적현황 (팀별)</div>
       <div class="duty-table-scroll" style="max-height:none;">
-        <table class="duty-table cs-table">${callSummaryHead(['구분'], ref)}<tbody>${teamRows}</tbody></table>
+        <table class="duty-table cs-table">
+          <colgroup><col style="width:80px;"><col style="width:40px;"></colgroup>
+          ${callSummaryMetricColgroup()}
+          ${callSummaryHead(['구분'], ref)}<tbody>${teamRows}</tbody></table>
       </div>
     </div>
 
@@ -11929,6 +11939,8 @@ function renderCallSummaryView(){
       <div class="category-chips" style="flex-wrap:wrap;margin-bottom:10px;">${chips}</div>
       <div class="duty-table-scroll" style="max-height:600px;">
         <table class="duty-table cs-table" id="csPersonTable">
+          <colgroup><col style="width:70px;"><col style="width:70px;"><col style="width:60px;"><col style="width:90px;"><col style="width:40px;"></colgroup>
+          ${callSummaryMetricColgroup()}
           <thead>
             <tr><th rowspan="2">이름</th><th rowspan="2">사번</th><th rowspan="2">팀</th><th rowspan="2">입사일</th><th rowspan="2">근무<br>일수</th>
               <th colspan="3">평가</th><th colspan="4" class="cs-sep">누적 CPD</th><th colspan="3" class="cs-sep">누적 Call Time</th><th colspan="3" class="cs-sep">누적 ATT</th>
