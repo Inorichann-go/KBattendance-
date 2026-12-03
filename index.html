@@ -9388,7 +9388,92 @@ function renderEvalRefresh(){
   if(panel && vc && panel.classList.contains('active')) vc.innerHTML = renderEvalView();
 }
 
-/* ---- 종합콜현황 업로드 ---- */
+/* ---- 종합콜현황 > 종합현황 탭에서 팀별실적 가져오기 (파일 업로드 대신) ---- */
+function renderEvalImportControls(){
+  callEnsureSummaryStore();
+  const periods = callStatsStore.periods||[];
+  const curPeriod = (periods.find(p=>p.id===callSummaryPeriodId)) || periods[periods.length-1] || null;
+  const periodOpts = periods.map(p=>`<option value="${p.id}" ${curPeriod&&p.id===curPeriod.id?'selected':''}>${escapeHtml(p.name)} (${p.start} ~ ${p.end})</option>`).join('');
+  const ref = curPeriod ? ((callSummaryRefDate && callSummaryRefDate>=curPeriod.start && callSummaryRefDate<=curPeriod.end) ? callSummaryRefDate : callSummaryDefaultRef(curPeriod)) : '';
+  if(!periods.length){
+    return `<span class="duty-month-hint">종합콜현황 &gt; 종합현황 탭에서 기간을 먼저 등록해주세요.</span>`;
+  }
+  return `
+    <select class="duty-month-select" id="evalImportPeriod" style="width:150px;" onchange="onEvalImportPeriodChange()">${periodOpts}</select>
+    <input type="date" class="duty-month-select" id="evalImportRef" style="width:140px;" value="${ref}" min="${curPeriod?curPeriod.start:''}" max="${curPeriod?curPeriod.end:''}">
+    <button class="btn-secondary admin-only" onclick="importEvalFromCallSummary()">📥 종합콜현황에서 가져오기</button>`;
+}
+function onEvalImportPeriodChange(){
+  const periods = (callStatsStore.periods||[]);
+  const id = document.getElementById('evalImportPeriod')?.value;
+  const period = periods.find(p=>p.id===id);
+  const refEl = document.getElementById('evalImportRef');
+  if(!period || !refEl) return;
+  refEl.min = period.start; refEl.max = period.end;
+  if(!refEl.value || refEl.value<period.start || refEl.value>period.end) refEl.value = callSummaryDefaultRef(period);
+}
+function importEvalFromCallSummary(){
+  if(!isAdminMode()) return;
+  callEnsureSummaryStore();
+  const periodId = document.getElementById('evalImportPeriod')?.value;
+  const period = (callStatsStore.periods||[]).find(p=>p.id===periodId);
+  if(!period){ alert('먼저 종합콜현황 > 종합현황 탭에서 기간을 등록해주세요.'); return; }
+  const refInput = document.getElementById('evalImportRef')?.value;
+  const ref = (refInput && refInput>=period.start && refInput<=period.end) ? refInput : callSummaryDefaultRef(period);
+  const dateKey = ref;
+  if(isEvalWeekLocked(dateKey)){
+    alert(`${dateKey} 주차는 마감(잠금)되어 있어서 다시 가져올 수 없어요. 설정에서 잠금을 해제해주세요.`);
+    return;
+  }
+  const res = computeCallSummary(period, ref);
+  const employees = res.persons.map(p=>{
+    const teamNorm = normalizeEvalTeamName(p.team);
+    if(!teamNorm) return null;
+    return {
+      name: p.name, team: teamNorm, hireDate: callFmtHireDate(p.hireDate) || null,
+      cpdIn: p.I||0, cpdOb: p.J||0, cpdTotal: p.L||0,
+      ctIn: p.M||0, ctOut: p.N||0, ctTotal: p.O||0,
+      under80: false
+    };
+  }).filter(Boolean);
+  if(!employees.length){ alert('종합현황에 제휴상담/장기사고 팀 실적 데이터가 없어요. 종합콜현황 탭에서 상담사 명단·실적을 먼저 확인해주세요.'); return; }
+
+  const prior = evalStore.weekly[dateKey];
+  let carriedResigned = [];
+  if(prior && prior.resigned){
+    carriedResigned = prior.resigned;
+  }else{
+    const priorKeys = Object.keys(evalStore.weekly).filter(k=>k<dateKey).sort();
+    if(priorKeys.length){
+      const latestPrior = evalStore.weekly[priorKeys[priorKeys.length-1]];
+      const sameMonth = latestPrior && latestPrior.dateKey && latestPrior.dateKey.slice(0,7)===dateKey.slice(0,7);
+      if(sameMonth) carriedResigned = (latestPrior.resigned || []);
+    }
+  }
+  let carriedUnder80 = [];
+  if(prior && prior.under80List){
+    carriedUnder80 = prior.under80List;
+  }else{
+    const priorKeys = Object.keys(evalStore.weekly).filter(k=>k<dateKey).sort();
+    if(priorKeys.length){
+      const latestPrior = evalStore.weekly[priorKeys[priorKeys.length-1]];
+      const sameMonth = latestPrior && latestPrior.dateKey && latestPrior.dateKey.slice(0,7)===dateKey.slice(0,7);
+      if(sameMonth) carriedUnder80 = (latestPrior.under80List || []);
+    }
+  }
+  evalStore.weekly[dateKey] = {
+    dateKey, sourceFileName: `종합콜현황(${period.name})`, employees,
+    teamMetrics: (prior && prior.teamMetrics) || {},
+    resigned: carriedResigned.slice(),
+    under80List: carriedUnder80.slice()
+  };
+  evalSelectedWeek = dateKey;
+  saveEvalData();
+  renderEvalRefresh();
+  alert(`${employees.length}명 실적 반영 완료 (기준일: ${dateKey}, 기간: ${period.name})`);
+}
+
+/* ---- 종합콜현황 업로드 (이전 방식, 더 이상 UI에서 쓰지 않지만 남겨둠) ---- */
 async function onEvalCallDataUpload(ev){
   if(!isAdminMode()){ ev.target.value=''; return; }
   const file = ev.target.files[0]; if(!file) return;
@@ -9841,16 +9926,15 @@ function renderEvalView(){
         </div>
         <div class="cal-nav-btn" id="evalWeekNext" onclick="evalWeekNav(1)">›</div>
       </div>
-      <button class="btn-secondary admin-only" onclick="document.getElementById('evalCallDataInput').click()">📤 종합콜현황 업로드</button>
-      <input type="file" id="evalCallDataInput" accept=".xlsx,.xls" style="display:none;" onchange="onEvalCallDataUpload(event)">
+      ${renderEvalImportControls()}
       <button class="btn-secondary" onclick="openEvalCriteriaModal()">📐 평가기준 보기</button>
       ${isAdmin && week?`<button class="btn-danger-text" onclick="deleteEvalWeek()" ${locked?'disabled':''}>🗑️ 이 주차 삭제</button>`:''}
       ${locked?`<span class="duty-lock-badge">🔒 마감(잠금)됨 — 조회·다운로드만 가능</span>`:''}
       ${week?`<button class="btn-primary" style="margin-left:auto;" onclick="generateEvalExcel()">📥 결과 엑셀 다운로드</button>`:''}
-      <span class="duty-month-hint">이 탭은 다른 탭들과 완전히 독립적으로 동작해요. 매주 종합콜현황 파일을 새로 업로드하면 그 기준일로 자동 저장돼요.</span>
+      <span class="duty-month-hint">이 탭은 종합콜현황 &gt; 종합현황 탭의 기간·기준일 실적을 그대로 가져와요. 기간·기준일을 골라 "가져오기"를 누르면 그 기준일로 저장돼요.</span>
     </div>`;
   if(!week){
-    html += `<div class="empty-state" style="padding:60px 0;">종합콜현황 파일을 업로드하면 시작할 수 있어요.</div></div>`;
+    html += `<div class="empty-state" style="padding:60px 0;">위에서 기간·기준일을 고르고 "종합콜현황에서 가져오기"를 누르면 시작할 수 있어요.</div></div>`;
     return html;
   }
   html += renderEvalSummaryDashboard(sel);
