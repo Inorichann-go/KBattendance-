@@ -9634,16 +9634,15 @@ function selectEvalWeek(key){
 }
 
 /* ---- 육아단축자 명단 (근태상세 > 육아단축 탭 이력에서 기준일 기준으로 자동 산출) ----
-   종합콜현황의 CPD·Call Time 2배 보정은 장기사고 팀만 필요해서, 장기사고 팀 소속만 가져옴
-   (그 외 팀은 보정이 필요 없음). */
+   관리자평가 CPD·Call Time ×2 보정 대상: 장기사고 팀의 "4시간 단축" 근무자만
+   (종합콜현황 > 실적순위의 "단시간 근무자" 그룹과 같은 기준: getParentalHours===4) */
 function getEvalReducedHoursNames(dateKey){
   if(!dateKey || typeof employees==='undefined') return [];
+  const [y,m,d] = dateKey.split('-').map(Number);
   const names = [];
   employees.forEach(e=>{
     if(!(e.team||'').startsWith('장기사고')) return;
-    const active = (e.parentalLeave||[]).some(p=>
-      p.startDate && p.startDate<=dateKey && (!p.endDate || p.endDate>=dateKey));
-    if(active) names.push(e.name);
+    if(getParentalHours(e, y, m, d) === 4) names.push(e.name);
   });
   return names;
 }
