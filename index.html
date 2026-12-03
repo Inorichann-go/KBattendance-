@@ -11226,6 +11226,11 @@ let callSummaryPeriodId = null;
 let callSummaryRefDate = null;
 let callSummaryTeamFilter = '';
 let callSummarySearch = '';
+let callSummaryCorrectedView = false;
+function onCallSummaryToggleCorrected(){
+  callSummaryCorrectedView = !callSummaryCorrectedView;
+  renderCallSummaryRefresh();
+}
 function callNameKey(n){ return String(n||'').trim().toLowerCase(); }
 const CALL_EVAL_GROUPS = ['전체','제휴상담','장기사고'];
 function callEvalThresholdDefaults(){
@@ -11325,7 +11330,7 @@ function renderCallEvalThresholdSection(){
    - 제휴상담: 단축시간 상관없이 전부 보정
    - 장기사고: 4시간 단축만 제외(그쪽은 실적순위 탭에서 따로 보정할 예정이라 여기선 제외),
      그 외 단축시간(5·6·7시간 등)은 여기서 그대로 보정 */
-function getCallChildcareRecords(){
+function getCallChildcareRecords(includeJanggi4h){
   if(typeof employees==='undefined') return [];
   const out = [];
   employees.forEach(e=>{
@@ -11336,7 +11341,7 @@ function getCallChildcareRecords(){
     (e.parentalLeave||[]).forEach(p=>{
       if(!p.startDate) return;
       const hours = Number(p.hours) || 4;
-      if(isJanggi && hours === 4) return;
+      if(isJanggi && hours === 4 && !includeJanggi4h) return;
       out.push({ name: e.name, start: p.startDate, end: p.endDate||'', hours });
     });
   });
@@ -11400,7 +11405,7 @@ function callSummaryDefaultRef(period){
   const today = dutyFmtDate(new Date());
   return today<period.start ? period.start : (today>period.end ? period.end : today);
 }
-function computeCallSummary(period, ref){
+function computeCallSummary(period, ref, includeJanggi4h){
   const roster = callStatsStore.roster || [];
   const days = callDatesBetween(period.start, ref);
   const bizDays = days.filter(callIsBizDay);
@@ -11434,7 +11439,7 @@ function computeCallSummary(period, ref){
     (offByDate[k] = offByDate[k] || []).push({date: callNormalizePastedDate(r['날짜']), v});
   });
   (callStatsStore.attendanceDeduction||[]).filter(inRange).forEach(r=>{ const k = callNameKey(r['이름']); mins[k] = (mins[k]||0) + (Number(r['경과시간'])||0); });
-  const childcareRecords = getCallChildcareRecords();
+  const childcareRecords = getCallChildcareRecords(includeJanggi4h);
 
   const persons = roster.map(p=>{
     const k = callNameKey(p.name);
@@ -11866,7 +11871,7 @@ function renderCallSummaryView(){
 
   const ref = (callSummaryRefDate && callSummaryRefDate>=period.start && callSummaryRefDate<=period.end) ? callSummaryRefDate : callSummaryDefaultRef(period);
   callSummaryRefDate = ref;
-  const res = computeCallSummary(period, ref);
+  const res = computeCallSummary(period, ref, callSummaryCorrectedView);
   const roster = callStatsStore.roster;
 
   const warn = [];
@@ -11904,7 +11909,8 @@ function renderCallSummaryView(){
       <button class="nav-btn" onclick="callSummaryStepRef(-1)">‹</button>
       <input type="date" class="duty-month-select" value="${ref}" min="${period.start}" max="${period.end}" onchange="callSummarySetRef(this.value)">
       <button class="nav-btn" onclick="callSummaryStepRef(1)">›</button>
-      <span class="duty-month-hint" style="flex-basis:auto;">근무일수(영업일) ${res.bizDays.length}일 · ${period.start} ~ ${ref} 누적 · 일실적은 기준일</span>
+      <button class="category-chip ${callSummaryCorrectedView?'active':''}" style="margin-left:8px;" onclick="onCallSummaryToggleCorrected()" title="기본은 장기사고 4시간 단축자 실적을 보정 없이 보여줘요. 이 버튼을 누르면 4시간 단축자도 8시간 환산으로 보정된 실적으로 봐요.">🧮 장기사고 육아단축 보정실적${callSummaryCorrectedView?' ✓':''}</button>
+      <span class="duty-month-hint" style="flex-basis:auto;">근무일수(영업일) ${res.bizDays.length}일 · ${period.start} ~ ${ref} 누적 · 일실적은 기준일${callSummaryCorrectedView?' · <b>장기사고 4시간 단축자 보정 적용 중</b>':''}</span>
     </div>
     ${warn.length?`<div class="duty-warn-box"><ul class="duty-warn-list">${warn.map(w=>`<li>${escapeHtml(w)}</li>`).join('')}</ul></div>`:''}
 
