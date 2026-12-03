@@ -11556,6 +11556,42 @@ function callSummaryDeductionDateCounts(kind){
   (callStatsStore[kind]||[]).forEach(r=>{ const d = r['날짜']||'(날짜 없음)'; m[d]=(m[d]||0)+1; });
   return Object.keys(m).sort().map(d=>({ date:d, count:m[d] }));
 }
+function callPeriodFilter(value){
+  const q = value.trim().toLowerCase();
+  document.querySelectorAll('#csPeriodList li[data-search]').forEach(li=>{
+    li.style.display = !q || li.dataset.search.includes(q) ? '' : 'none';
+  });
+}
+function callJumpToInputDate(dateStr){
+  callInputDate = callIsBizDay(dateStr) ? dateStr : callShiftBizDay(dateStr, -1);
+  showCallSubTab('callInput');
+}
+function callDataFilter(blockId, value){
+  const q = value.trim();
+  const box = document.getElementById(blockId);
+  if(!box) return;
+  box.querySelectorAll('details.call-month-group').forEach(det=>{
+    let any = false;
+    det.querySelectorAll('li[data-date]').forEach(li=>{
+      const show = !q || li.dataset.date.includes(q);
+      li.style.display = show ? '' : 'none';
+      if(show) any = true;
+    });
+    det.style.display = any ? '' : 'none';
+    if(q && any) det.open = true;
+  });
+}
+function callGroupDatesByMonth(list){
+  const groups = {};
+  list.forEach(d=>{
+    const month = /^\d{4}-\d{2}/.test(d.date) ? d.date.slice(0,7) : '기타';
+    (groups[month] = groups[month] || []).push(d);
+  });
+  return Object.keys(groups).sort().reverse().map(month=>({
+    month,
+    items: groups[month].sort((a,b)=> a.date<b.date ? -1 : a.date>b.date ? 1 : 0)
+  }));
+}
 function callSummaryDeleteRawDate(date){
   if(!isAdminMode()) return;
   if(!confirm(`${date} RAW 데이터를 전부 삭제할까요?`)) return;
@@ -11613,24 +11649,39 @@ function renderCallSummaryDataManageSection(){
   const janggiList = callSummaryDateCounts(callStatsStore.obJanggi);
   const offList = callSummaryDeductionDateCounts('offDeduction');
   const attList = callSummaryDeductionDateCounts('attendanceDeduction');
-  const dateRow = (d, onDelete) => `<li class="center-row"><span style="flex:1;font-size:12px;">${escapeHtml(d.date)} · ${d.count}건</span>
-      <button class="btn-danger-text" onclick="${onDelete}">삭제</button></li>`;
-  const block = (title, list, onDeleteDate, onClearAll) => `
-    <div style="margin-bottom:14px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-        <span style="font-size:12px;font-weight:700;">${title} (${list.length}개 날짜)</span>
-        ${list.length?`<button class="btn-danger-text" onclick="${onClearAll}">전체 삭제</button>`:''}
+  const block = (blockId, title, list, onDeleteDate, onClearAll) => {
+    const groups = callGroupDatesByMonth(list);
+    const totalCount = list.reduce((a,d)=>a+d.count,0);
+    const monthHtml = groups.map((g,gi)=>{
+      const monthLabel = /^\d{4}-\d{2}$/.test(g.month) ? `${g.month.slice(0,4)}년 ${Number(g.month.slice(5,7))}월` : g.month;
+      const rows = g.items.map(d=>`<li class="center-row" data-date="${escapeHtml(d.date)}"><span style="flex:1;font-size:12px;">${escapeHtml(d.date)} · ${d.count}건</span>
+        <button class="btn-secondary" style="padding:4px 10px;font-size:11px;" onclick="callJumpToInputDate('${d.date}')">수정</button>
+        <button class="btn-danger-text" onclick="${onDeleteDate(d.date)}">삭제</button></li>`).join('');
+      return `<details class="call-month-group" ${gi===0?'open':''} style="margin-bottom:6px;">
+        <summary style="cursor:pointer;font-size:12px;font-weight:600;padding:4px 0;">${monthLabel} (${g.items.length}개 날짜)</summary>
+        <ul class="center-list" style="max-height:none;margin-top:4px;">${rows}</ul>
+      </details>`;
+    }).join('');
+    return `
+    <div style="margin-bottom:14px;" id="${blockId}">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+        <span style="font-size:12px;font-weight:700;">${title} (${list.length}개 날짜 · ${totalCount}건)</span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          ${list.length>5?`<input type="text" class="duty-search-input" placeholder="날짜 검색 (예: 2026-07)" style="width:150px;font-size:11px;" oninput="callDataFilter('${blockId}', this.value)">`:''}
+          ${list.length?`<button class="btn-danger-text" onclick="${onClearAll}">전체 삭제</button>`:''}
+        </div>
       </div>
-      <ul class="center-list" style="max-height:200px;">${list.length ? list.map(d=>dateRow(d, onDeleteDate(d.date))).join('') : '<li class="empty-state" style="padding:6px 0;">데이터가 없어요.</li>'}</ul>
+      <div style="max-height:260px;overflow:auto;">${monthHtml || '<div class="empty-state" style="padding:6px 0;">데이터가 없어요.</div>'}</div>
     </div>`;
+  };
   return `<details class="duty-report-section" id="csDataManageBox">
-    <summary class="duty-report-section-title" style="cursor:pointer;margin:0;">🗑️ 입력 데이터 관리 · 업로드·붙여넣은 원본 데이터를 날짜별 또는 한 번에 삭제할 수 있어요</summary>
+    <summary class="duty-report-section-title" style="cursor:pointer;margin:0;">🗑️ 입력 데이터 관리 · 업로드·붙여넣은 원본 데이터를 달별로 모아서 조회·수정·삭제할 수 있어요</summary>
     <div style="margin-top:10px;">
-      ${block('RAW(상담사실적통계)', rawList, d=>`callSummaryDeleteRawDate('${d}')`, `callSummaryClearAllRaw()`)}
-      ${block('제휴 OB콜백', jehuList, d=>`callSummaryDeleteOBDate('obJehu','${d}')`, `callSummaryClearAllOB('obJehu')`)}
-      ${block('장기사고 콜보정', janggiList, d=>`callSummaryDeleteOBDate('obJanggi','${d}')`, `callSummaryClearAllOB('obJanggi')`)}
-      ${block('휴무차감', offList, d=>`callSummaryDeleteDeductionDate('offDeduction','${d}')`, `callSummaryClearAllDeduction('offDeduction')`)}
-      ${block('근태차감', attList, d=>`callSummaryDeleteDeductionDate('attendanceDeduction','${d}')`, `callSummaryClearAllDeduction('attendanceDeduction')`)}
+      ${block('csDataBlock-raw', 'RAW(상담사실적통계)', rawList, d=>`callSummaryDeleteRawDate('${d}')`, `callSummaryClearAllRaw()`)}
+      ${block('csDataBlock-jehu', '제휴 OB콜백', jehuList, d=>`callSummaryDeleteOBDate('obJehu','${d}')`, `callSummaryClearAllOB('obJehu')`)}
+      ${block('csDataBlock-janggi', '장기사고 콜보정', janggiList, d=>`callSummaryDeleteOBDate('obJanggi','${d}')`, `callSummaryClearAllOB('obJanggi')`)}
+      ${block('csDataBlock-off', '휴무차감', offList, d=>`callSummaryDeleteDeductionDate('offDeduction','${d}')`, `callSummaryClearAllDeduction('offDeduction')`)}
+      ${block('csDataBlock-att', '근태차감', attList, d=>`callSummaryDeleteDeductionDate('attendanceDeduction','${d}')`, `callSummaryClearAllDeduction('attendanceDeduction')`)}
     </div>
     <div style="margin-top:4px;padding-top:10px;border-top:1px solid var(--border);">
       <button class="btn-danger-text" onclick="callSummaryResetAll()">⚠️ 전체 초기화 (명단·기간·RAW·OB·차감 전부 삭제)</button>
@@ -11790,12 +11841,14 @@ function renderCallSummaryView(){
   const periods = callStatsStore.periods;
   const period = callSummaryPeriod();
   const periodOpts = periods.map(p=>`<option value="${p.id}" ${period&&p.id===period.id?'selected':''}>${escapeHtml(p.name)} (${p.start} ~ ${p.end})</option>`).join('');
-  const periodList = periods.map(p=>`<li class="center-row"><span style="flex:1;font-size:12px;">${escapeHtml(p.name)} · ${p.start} ~ ${p.end}</span>
+  const periodsSorted = [...periods].sort((a,b)=> b.start.localeCompare(a.start));
+  const periodList = periodsSorted.map(p=>`<li class="center-row" data-search="${escapeHtml(`${p.name} ${p.start} ${p.end}`.toLowerCase())}"><span style="flex:1;font-size:12px;">${escapeHtml(p.name)} · ${p.start} ~ ${p.end}</span>
       ${isAdmin?`<button class="btn-secondary" style="padding:4px 10px;font-size:11px;" onclick="callSummaryEditPeriod('${p.id}')">수정</button>
       <button class="btn-danger-text" onclick="callSummaryDeletePeriod('${p.id}')">삭제</button>`:''}</li>`).join('');
   const periodEditor = `<details class="duty-report-section" id="csPeriodEditor" ${periods.length?'':'open'}>
     <summary class="duty-report-section-title" style="cursor:pointer;margin:0;">🗓️ 기간 관리 · 매달 시작일·종료일을 직접 정해요</summary>
-    <ul class="center-list" style="margin:10px 0;">${periodList || '<li class="empty-state" style="padding:6px 0;">등록된 기간이 없어요. 먼저 기간을 추가해주세요.</li>'}</ul>
+    ${periods.length>5?`<input type="text" class="duty-search-input" placeholder="기간 이름·날짜 검색" style="width:200px;margin:10px 0 0;" oninput="callPeriodFilter(this.value)">`:''}
+    <ul class="center-list" id="csPeriodList" style="margin:10px 0;">${periodList || '<li class="empty-state" style="padding:6px 0;">등록된 기간이 없어요. 먼저 기간을 추가해주세요.</li>'}</ul>
     ${isAdmin?`<div class="call-add-row" style="flex-wrap:wrap;">
       <input type="hidden" id="csPeriodEditId" value="">
       <input type="text" id="csPeriodName" placeholder="이름 (예: 10월)" style="flex:0 0 120px;">
