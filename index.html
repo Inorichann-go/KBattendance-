@@ -11434,14 +11434,30 @@ function computeCallSummary(period, ref, includeJanggi4h){
   }));
   /* 휴무(반차 0.5일) / 근태차감(분) */
   const inRange = r=>{ const d = callNormalizePastedDate(r['날짜']); return d && d>=period.start && d<=ref; };
-  const off = {}, offByDate = {}, mins = {};
+  const off = {}, offByDate = {}, mins = {}, minsByDate = {};
   (callStatsStore.offDeduction||[]).filter(inRange).forEach(r=>{
     const k = callNameKey(r['이름']), v = String(r['구분']||'').includes('반차') ? 0.5 : 1;
     off[k] = (off[k]||0) + v;
     (offByDate[k] = offByDate[k] || []).push({date: callNormalizePastedDate(r['날짜']), v});
   });
-  (callStatsStore.attendanceDeduction||[]).filter(inRange).forEach(r=>{ const k = callNameKey(r['이름']); mins[k] = (mins[k]||0) + (Number(r['경과시간'])||0); });
+  (callStatsStore.attendanceDeduction||[]).filter(inRange).forEach(r=>{
+    const k = callNameKey(r['이름']), min = Number(r['경과시간'])||0;
+    mins[k] = (mins[k]||0) + min;
+    (minsByDate[k] = minsByDate[k] || []).push({date: callNormalizePastedDate(r['날짜']), min});
+  });
   const childcareRecords = getCallChildcareRecords(includeJanggi4h);
+  /* 육아단축 등록자가 그 날 실제로 적용받는 단축시간(분)을 근태차감(분)의 "하루" 기준으로 씀.
+     (예: 4시간 단축자가 2시간 연장해서 6시간 근무 → -120분을 8시간(480분)이 아니라
+     단축시간인 4시간(240분) 기준으로 나눠야 "4시간치만 반영"이 정확히 맞음) */
+  function callAttMinDivisor(p, dateStr){
+    if(p.shortTime) return 240;
+    if(typeof employees==='undefined' || !dateStr) return 480;
+    const emp = employees.find(e=>callNameKey(e.name)===callNameKey(p.name));
+    if(!emp) return 480;
+    const [y,m,d] = dateStr.split('-').map(Number);
+    const hours = getParentalHours(emp, y, m, d);
+    return (hours && hours>0 && hours<8) ? hours*60 : 480;
+  }
 
   const persons = roster.map(p=>{
     const k = callNameKey(p.name);
@@ -11456,7 +11472,8 @@ function computeCallSummary(period, ref, includeJanggi4h){
       childcare += Math.max(0, 8 - (Number(c.hours)||0)) * 60 * Math.max(0, days);
     });
     const attMin = (mins[k]||0) + childcare;
-    const dCnt = bizDays.length - (offDays + attMin/(p.shortTime ? 240 : 480));
+    const attDayFrac = (minsByDate[k]||[]).reduce((a,rec)=>a + rec.min/callAttMinDivisor(p, rec.date), 0) + childcare/480;
+    const dCnt = bizDays.length - (offDays + attDayFrac);
     const div = (x, d)=> d>0 ? x/d : 0;
     const r = raw[String(p.sabun||'').trim()] || {inCnt:0,inSec:0,obCnt:0,obSec:0};
     const rd = rawDay[String(p.sabun||'').trim()] || {inCnt:0,inSec:0,obCnt:0,obSec:0};
