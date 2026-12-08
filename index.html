@@ -937,7 +937,29 @@
 <div id="panel2" class="panel">
   <div style="display:flex;gap:0;border-bottom:2px solid var(--border);margin-bottom:20px;">
     <div class="sub-tab active" onclick="showPersonalSubTab('monthly')" id="personal-sub-monthly" style="padding:10px 20px;font-size:13px;font-weight:600;cursor:pointer;border-bottom:3px solid var(--accent);color:var(--accent);margin-bottom:-2px;">월별근태</div>
+    <div class="sub-tab" onclick="showPersonalSubTab('detail')" id="personal-sub-detail" style="padding:10px 20px;font-size:13px;font-weight:600;cursor:pointer;border-bottom:3px solid transparent;color:var(--text3);margin-bottom:-2px;">개인별근태</div>
     <div class="sub-tab" onclick="showPersonalSubTab('summary')" id="personal-sub-summary" style="padding:10px 20px;font-size:13px;font-weight:600;cursor:pointer;border-bottom:3px solid transparent;color:var(--text3);margin-bottom:-2px;">월별요약</div>
+  </div>
+
+  <!-- 개인별근태 하위탭 -->
+  <div id="personal-subtab-detail" style="display:none;">
+    <div class="ctrl-bar">
+      <input class="form-input" id="pd-name" list="pd-name-list" placeholder="이름 검색..." style="width:160px;" oninput="renderPersonalDetail()">
+      <datalist id="pd-name-list"></datalist>
+      <select class="form-select" id="pd-year" style="width:90px;"></select>
+      <select class="form-select" id="pd-month" style="width:80px;"></select>
+      <span id="pd-emp-info" style="margin-left:8px;font-size:13px;color:var(--text2);font-weight:600;"></span>
+    </div>
+    <div class="card">
+      <div class="emp-table-wrap">
+        <table class="summary-table" id="pd-table">
+          <thead>
+            <tr><th style="width:140px;">사용일</th><th style="width:120px;">근태유형</th><th>메모</th></tr>
+          </thead>
+          <tbody id="pd-tbody"></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 
   <!-- 월별요약 하위탭 -->
@@ -3109,7 +3131,7 @@ function showTab(i) {
   if (i===6) renderEvalRefresh();
 }
 function showPersonalSubTab(name) {
-  ['monthly','summary'].forEach(t => {
+  ['monthly','detail','summary'].forEach(t => {
     const el = document.getElementById('personal-subtab-'+t);
     if (el) el.style.display = t===name ? '' : 'none';
     const btn = document.getElementById('personal-sub-'+t);
@@ -3118,6 +3140,7 @@ function showPersonalSubTab(name) {
     btn.style.borderBottomColor = t===name ? 'var(--accent)' : 'transparent';
   });
   if (name==='monthly') renderAttTable();
+  else if (name==='detail') renderPersonalDetail();
   else if (name==='summary') renderSummary();
 }
 
@@ -4254,6 +4277,71 @@ function initSumControls() {
     msel.appendChild(o);
   }
   ysel.onchange = msel.onchange = renderSummary;
+}
+function initPersonalDetailControls() {
+  const ysel = document.getElementById('pd-year');
+  const msel = document.getElementById('pd-month');
+  const now = new Date();
+  for (let y = 2023; y <= 2028; y++) {
+    const o = document.createElement('option');
+    o.value = y; o.textContent = y+'년';
+    if (y === now.getFullYear()) o.selected = true;
+    ysel.appendChild(o);
+  }
+  for (let m = 1; m <= 12; m++) {
+    const o = document.createElement('option');
+    o.value = m; o.textContent = m+'월';
+    if (m === now.getMonth()+1) o.selected = true;
+    msel.appendChild(o);
+  }
+  ysel.onchange = msel.onchange = renderPersonalDetail;
+}
+function renderPersonalDetail() {
+  const nameInput = document.getElementById('pd-name');
+  if (!nameInput) return;
+  const dl = document.getElementById('pd-name-list');
+  dl.innerHTML = employees.map(e=>`<option value="${escapeHtml(e.name)}">`).join('');
+
+  const name = nameInput.value.trim();
+  const year = parseInt(document.getElementById('pd-year').value);
+  const month = parseInt(document.getElementById('pd-month').value);
+  const infoEl = document.getElementById('pd-emp-info');
+  const tbody = document.getElementById('pd-tbody');
+
+  if (!name) {
+    infoEl.textContent = '';
+    tbody.innerHTML = `<tr><td colspan="3" class="empty-state">이름을 검색해주세요.</td></tr>`;
+    return;
+  }
+  const matches = employees.filter(e => e.name === name);
+  if (!matches.length) {
+    infoEl.textContent = '';
+    tbody.innerHTML = `<tr><td colspan="3" class="empty-state">해당 이름의 직원을 찾을 수 없어요.</td></tr>`;
+    return;
+  }
+  const e = matches[0];
+  infoEl.textContent = `${e.team||''}${matches.length>1 ? ` (동명이인 ${matches.length}명 중 첫 번째)` : ''}`;
+
+  const days = getDaysInMonth(year, month);
+  const dow = ['일','월','화','수','목','금','토'];
+  const rows = [];
+  for (let d = 1; d <= days; d++) {
+    const val = getAtt(name, year, month, d);
+    const def = getDefaultAtt(year, month, d);
+    if (val === def) continue;
+    const memo = getAttMemo(name, year, month, d);
+    const w = dow[new Date(year, month-1, d).getDay()];
+    rows.push({ d, w, val, memo });
+  }
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="3" class="empty-state">${year}년 ${month}월에 사용한 근태가 없어요.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rows.map(r => `<tr>
+      <td>${year}-${String(month).padStart(2,'0')}-${String(r.d).padStart(2,'0')}(${r.w})</td>
+      <td><span class="att-cell ${ATT_CLASS[r.val]||''}" style="display:inline-block;padding:2px 8px;border-radius:4px;">${escapeHtml(r.val)}</span></td>
+      <td>${escapeHtml(r.memo) || '-'}</td>
+    </tr>`).join('');
 }
 function populateAttTeamFilter() {
   const teams = getTeams();
@@ -9201,6 +9289,7 @@ async function init() {
   initSummaryDashControls();
   initAttControls();
   initSumControls();
+  initPersonalDetailControls();
   populateAttTeamFilter();
   initLeaveControls();
   initCertControls();
