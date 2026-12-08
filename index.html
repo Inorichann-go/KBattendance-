@@ -950,6 +950,27 @@
       <select class="form-select" id="pd-month" style="width:80px;"></select>
       <span id="pd-emp-info" style="margin-left:8px;font-size:13px;color:var(--text2);font-weight:600;"></span>
     </div>
+    <div class="card" id="pd-summary-card" style="display:none;">
+      <div class="emp-table-wrap">
+        <table class="summary-table">
+          <thead>
+            <tr>
+              <th>출근</th><th>연차</th><th>반차</th><th>공가</th><th>청휴</th>
+              <th>결근</th><th>무급휴가</th><th>보건</th><th>가족돌봄</th><th>병가</th><th>공휴일</th><th>유급</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td id="pd-sum-출근"></td><td id="pd-sum-연차"></td><td id="pd-sum-반차"></td>
+              <td id="pd-sum-공가"></td><td id="pd-sum-청휴"></td>
+              <td id="pd-sum-결근" style="color:var(--danger);"></td>
+              <td id="pd-sum-무급휴가"></td><td id="pd-sum-보건"></td><td id="pd-sum-가족돌봄"></td>
+              <td id="pd-sum-병가"></td><td id="pd-sum-공휴일"></td><td id="pd-sum-유급"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
     <div class="card">
       <div class="emp-table-wrap">
         <table class="summary-table" id="pd-table">
@@ -4282,19 +4303,28 @@ function initPersonalDetailControls() {
   const ysel = document.getElementById('pd-year');
   const msel = document.getElementById('pd-month');
   const now = new Date();
+  const allYearOpt = document.createElement('option');
+  allYearOpt.value = 'all'; allYearOpt.textContent = '전체';
+  ysel.appendChild(allYearOpt);
   for (let y = 2023; y <= 2028; y++) {
     const o = document.createElement('option');
     o.value = y; o.textContent = y+'년';
     if (y === now.getFullYear()) o.selected = true;
     ysel.appendChild(o);
   }
+  const allMonthOpt = document.createElement('option');
+  allMonthOpt.value = 'all'; allMonthOpt.textContent = '전체';
+  msel.appendChild(allMonthOpt);
   for (let m = 1; m <= 12; m++) {
     const o = document.createElement('option');
     o.value = m; o.textContent = m+'월';
     if (m === now.getMonth()+1) o.selected = true;
     msel.appendChild(o);
   }
-  ysel.onchange = msel.onchange = renderPersonalDetail;
+  ysel.onchange = msel.onchange = () => {
+    msel.disabled = (ysel.value === 'all');
+    renderPersonalDetail();
+  };
 }
 function renderPersonalDetail() {
   const nameInput = document.getElementById('pd-name');
@@ -4303,42 +4333,73 @@ function renderPersonalDetail() {
   dl.innerHTML = employees.map(e=>`<option value="${escapeHtml(e.name)}">`).join('');
 
   const name = nameInput.value.trim();
-  const year = parseInt(document.getElementById('pd-year').value);
-  const month = parseInt(document.getElementById('pd-month').value);
+  const yearSel = document.getElementById('pd-year').value;
+  const monthSel = document.getElementById('pd-month').value;
   const infoEl = document.getElementById('pd-emp-info');
   const tbody = document.getElementById('pd-tbody');
+  const summaryCard = document.getElementById('pd-summary-card');
 
   if (!name) {
     infoEl.textContent = '';
+    summaryCard.style.display = 'none';
     tbody.innerHTML = `<tr><td colspan="3" class="empty-state">이름을 검색해주세요.</td></tr>`;
     return;
   }
   const matches = employees.filter(e => e.name === name);
   if (!matches.length) {
     infoEl.textContent = '';
+    summaryCard.style.display = 'none';
     tbody.innerHTML = `<tr><td colspan="3" class="empty-state">해당 이름의 직원을 찾을 수 없어요.</td></tr>`;
     return;
   }
   const e = matches[0];
   infoEl.textContent = `${e.team||''}${matches.length>1 ? ` (동명이인 ${matches.length}명 중 첫 번째)` : ''}`;
 
-  const days = getDaysInMonth(year, month);
+  // 조회 범위 결정: 연도=전체 → 2023-01-01~오늘, 월=전체 → 그 해 1/1~12/31, 둘 다 특정 → 그 달만
+  const today = new Date();
+  let start, end;
+  if (yearSel === 'all') {
+    start = new Date(2023, 0, 1);
+    end = today;
+  } else {
+    const year = parseInt(yearSel);
+    if (monthSel === 'all') {
+      start = new Date(year, 0, 1);
+      end = new Date(year, 11, 31);
+    } else {
+      const month = parseInt(monthSel);
+      start = new Date(year, month-1, 1);
+      end = new Date(year, month-1, getDaysInMonth(year, month));
+    }
+  }
+
   const dow = ['일','월','화','수','목','금','토'];
   const rows = [];
-  for (let d = 1; d <= days; d++) {
-    const val = getAtt(name, year, month, d);
-    const def = getDefaultAtt(year, month, d);
+  const cnt = {출근:0,연차:0,반차:0,공가:0,청휴:0,결근:0,무급휴가:0,보건:0,가족돌봄:0,병가:0,공휴일:0,유급:0};
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate()+1)) {
+    const y = d.getFullYear(), m = d.getMonth()+1, day = d.getDate();
+    const val = getAtt(name, y, m, day);
+    if (val === '○') cnt['출근']++;
+    else if (cnt.hasOwnProperty(val)) cnt[val]++;
+    const def = getDefaultAtt(y, m, day);
     if (val === def) continue;
-    const memo = getAttMemo(name, year, month, d);
-    const w = dow[new Date(year, month-1, d).getDay()];
-    rows.push({ d, w, val, memo });
+    const memo = getAttMemo(name, y, m, day);
+    rows.push({ y, m, day, w: dow[d.getDay()], val, memo });
   }
+
+  summaryCard.style.display = '';
+  Object.keys(cnt).forEach(k => {
+    const el = document.getElementById('pd-sum-'+k);
+    if (!el) return;
+    el.innerHTML = cnt[k] > 0 ? `<span class="num">${cnt[k]}</span>` : `<span class="num num-0">-</span>`;
+  });
+
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="3" class="empty-state">${year}년 ${month}월에 사용한 근태가 없어요.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="3" class="empty-state">해당 기간에 사용한 근태가 없어요.</td></tr>`;
     return;
   }
   tbody.innerHTML = rows.map(r => `<tr>
-      <td>${year}-${String(month).padStart(2,'0')}-${String(r.d).padStart(2,'0')}(${r.w})</td>
+      <td>${r.y}-${String(r.m).padStart(2,'0')}-${String(r.day).padStart(2,'0')}(${r.w})</td>
       <td><span class="att-cell ${ATT_CLASS[r.val]||''}" style="display:inline-block;padding:2px 8px;border-radius:4px;">${escapeHtml(r.val)}</span></td>
       <td>${escapeHtml(r.memo) || '-'}</td>
     </tr>`).join('');
