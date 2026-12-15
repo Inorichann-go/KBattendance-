@@ -7722,7 +7722,7 @@ function renderIssue() {
         <td style="font-weight:700">${e.name}</td>
         <td>${getTeamBadge(e.team,'font-size:10px;')}</td>
         <td style="font-size:11px;color:var(--text2)">${e.empId||'-'}</td>
-        <td style="font-size:11px">${base}<br><span style="font-size:10px;color:var(--text3)">(${refLabel} 기준)</span></td>
+        <td style="font-size:11px">${refDate || base}<br><span style="font-size:10px;color:var(--text3)">(${refLabel} 기준)</span></td>
         <td style="font-weight:700;color:var(--accent)">${lv?.granted||'-'}일 (${lv?.grantedHours||'-'}h)</td>
         <td style="text-align:center;color:var(--text2)">${lv?.totalUsed||'0'}일 (${lv?.usedHours||'0'}h)</td>
         <td style="text-align:center;font-weight:700;color:${isLow?'var(--danger)':'var(--accent)'}">${lv?.remain||'0'}일 (${lv?.remainHours||'0'}h)</td>
