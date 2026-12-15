@@ -2692,7 +2692,7 @@ const EXCEL_EPOCH = new Date(1899,11,31); // 엑셀 시리얼 날짜 기준
 function excelDateToStr(serial) {
   if (!serial || isNaN(serial)) return '';
   const d = new Date(EXCEL_EPOCH.getTime() + (serial - 1) * 86400000);
-  return d.toISOString().slice(0,10);
+  return dutyFmtDate(d);
 }
 
 // 기본 데이터 (엑셀에서 파싱)
@@ -3241,7 +3241,7 @@ function renderSummaryDash() {
 
   // ── 휴직/복직 체크 함수 (KPI보다 먼저 정의) ──
   const prevMonthLastDay = new Date(year, month-1, 0);
-  const prevMonthLastStr = prevMonthLastDay.toISOString().slice(0,10);
+  const prevMonthLastStr = dutyFmtDate(prevMonthLastDay);
 
   function isOnLeaveInMonth(e) {
     if (!e.leaveHistory || !e.leaveHistory.length) return false;
@@ -3912,7 +3912,7 @@ function renderParentalTable() {
     (e.parentalLeave||[]).forEach((p, pIdx) => {
       if (q && !e.name.toLowerCase().includes(q) && !(e.empId||'').includes(q)) return;
       if (activeOnly) {
-        const today = new Date().toISOString().slice(0,10);
+        const today = dutyFmtDate(new Date());
         const started = p.startDate && p.startDate <= today;
         const ended = p.endDate && p.endDate < today;
         if (!started || ended) return;
@@ -4040,7 +4040,7 @@ function renderLeaveHistTable() {
     (e.leaveHistory||[]).forEach((l, lIdx) => {
       if (q && !e.name.toLowerCase().includes(q) && !(e.empId||'').includes(q)) return;
       if (activeOnly) {
-        const today = new Date().toISOString().slice(0,10);
+        const today = dutyFmtDate(new Date());
         const started = l.startDate && l.startDate <= today;
         const ended = l.endDate && l.endDate < today;
         if (!started || ended) return;
@@ -6038,7 +6038,7 @@ function calcActualDaysInPeriod(emp, periodStart, periodEnd) {
     if (os <= oe) {
       const cur = new Date(os);
       while (cur <= oe) {
-        absent.add(cur.toISOString().slice(0,10));
+        absent.add(dutyFmtDate(cur));
         cur.setDate(cur.getDate()+1);
       }
     }
@@ -6051,7 +6051,7 @@ function calcActualDaysInPeriod(emp, periodStart, periodEnd) {
   while (cur <= periodEnd) {
     const y=cur.getFullYear(), m=cur.getMonth()+1, d=cur.getDate();
     const v = getAtt(emp.name, y, m, d);
-    if (PROP_NG_TYPES.has(v)) absent.add(cur.toISOString().slice(0,10));
+    if (PROP_NG_TYPES.has(v)) absent.add(dutyFmtDate(cur));
     cur.setDate(cur.getDate()+1);
   }
 
@@ -6102,7 +6102,7 @@ function isCurrentlyOnLeave(emp) {
 
 // 직원 상태 반환: 퇴사 / 휴직 / 재직
 function getEmpStatus(emp) {
-  if (emp.leaveDate && emp.leaveDate <= new Date().toISOString().slice(0,10)) return 'resigned';
+  if (emp.leaveDate && emp.leaveDate <= dutyFmtDate(new Date())) return 'resigned';
   if (isCurrentlyOnLeave(emp)) return 'onleave';
   return 'active';
 }
@@ -6573,7 +6573,7 @@ function renderLeaveTable() {
   const showSettlement = document.getElementById('leave-show-settlement')?.checked || false;
   const showOverOnly = document.getElementById('leave-show-over')?.checked || false;
   const grantTypeFilter = document.getElementById('leave-grant-type')?.value || '';
-  const todayStr = new Date().toISOString().slice(0,10);
+  const todayStr = dutyFmtDate(new Date());
   const thisYear  = new Date().getFullYear();
   const thisMonth = new Date().getMonth() + 1;
 
@@ -6736,7 +6736,7 @@ function exportLeaveExcel() {
   const showSettlement = document.getElementById('leave-show-settlement')?.checked || false;
   const showOverOnly = document.getElementById('leave-show-over')?.checked || false;
   const grantTypeFilter = document.getElementById('leave-grant-type')?.value || '';
-  const todayStr = new Date().toISOString().slice(0,10);
+  const todayStr = dutyFmtDate(new Date());
   const thisYear  = new Date().getFullYear();
   const thisMonth = new Date().getMonth() + 1;
 
@@ -7154,7 +7154,7 @@ function getSortedNotices() {
 // 공지사항 팝업 닫기 (오늘 하루 보지 않기 처리)
 function closeNoticePopup() {
   if (document.getElementById('notice-no-show')?.checked) {
-    try { localStorage.setItem('att_notice_hide', new Date().toISOString().slice(0,10)); } catch(e) {}
+    try { localStorage.setItem('att_notice_hide', dutyFmtDate(new Date())); } catch(e) {}
   }
   document.getElementById('notice-no-show').checked = false;
   closeModal('notice-popup-modal');
@@ -7404,7 +7404,7 @@ function loadNotice() {
   } catch(e) {}
   // 공지사항이 있고, 오늘 하루 보지 않기가 설정되지 않은 경우에만 팝업 표시
   if (noticeItems.length > 0) {
-    const todayStr = new Date().toISOString().slice(0,10);
+    const todayStr = dutyFmtDate(new Date());
     const hideUntil = localStorage.getItem('att_notice_hide');
     if (hideUntil !== todayStr) {
       noticePage = 1;
@@ -7593,7 +7593,7 @@ function renderIssue() {
   });
 
   // 7. 정산대상자 (2주년 도래 + 이번달 퇴사자)
-  const todayStr2 = new Date().toISOString().slice(0,10);
+  const todayStr2 = dutyFmtDate(new Date());
   const settlement = employees.filter(e => {
     const base = e.transferDate || e.joinDate;
     if (!base) return false;
@@ -7693,7 +7693,7 @@ function renderIssue() {
   const settlementHtml = settlement.length ? `<table class="issue-table">
     <thead><tr><th>성명</th><th>팀</th><th>사번</th><th>기준일</th><th>발생연차</th><th>사용연차</th><th>잔여연차</th><th>비고</th></tr></thead><tbody>
     ${settlement.map(e => {
-      const isActResigned = e.leaveDate && e.leaveDate <= new Date().toISOString().slice(0,10);
+      const isActResigned = e.leaveDate && e.leaveDate <= dutyFmtDate(new Date());
       const isResignedThis = e.leaveDate && e.leaveDate >= ym1 && e.leaveDate <= ym2;
       const base = e.transferDate || e.joinDate;
       const bd = new Date(base.replace(/-/g,'/'));
@@ -7795,7 +7795,7 @@ function updateCertRefOptions(emp) {
   // 1주년 이상: 1→2년차 정산
   if (has1yr) {
     const prev = new Date(anniv2); prev.setDate(prev.getDate()-1);
-    sel.add(new Option(`2년차 정산 기준 (${prev.toISOString().slice(0,10)})`, 'anniv2'));
+    sel.add(new Option(`2년차 정산 기준 (${dutyFmtDate(prev)})`, 'anniv2'));
   }
 
   // 2주년 이상: 비례연차 정산 + 회계연도
@@ -7854,7 +7854,7 @@ function updateCertPopupRefOptions(emp) {
 
   if (has1yr) {
     const prev = new Date(anniv2); prev.setDate(prev.getDate()-1);
-    sel.add(new Option(`2년차 정산 기준 (${prev.toISOString().slice(0,10)})`, 'anniv2'));
+    sel.add(new Option(`2년차 정산 기준 (${dutyFmtDate(prev)})`, 'anniv2'));
   }
 
   if (has2yr) {
@@ -8622,7 +8622,7 @@ function renderCert() {
 
 function buildCertCard(emp, year, refType='today', refYear=null) {
   const today = new Date(); today.setHours(0,0,0,0);
-  const isActuallyResigned = emp.leaveDate && emp.leaveDate <= today.toISOString().slice(0,10);
+  const isActuallyResigned = emp.leaveDate && emp.leaveDate <= dutyFmtDate(today);
   const baseD = emp.transferDate ? new Date(emp.transferDate.replace(/-/g,'/')) : new Date(emp.joinDate.replace(/-/g,'/'));
 
   // ── 기준일 계산 ──
@@ -8638,7 +8638,7 @@ function buildCertCard(emp, year, refType='today', refYear=null) {
     // 2주년 도래일 전날
     const anniv2 = new Date(baseD); anniv2.setFullYear(baseD.getFullYear()+2);
     anniv2.setDate(anniv2.getDate()-1);
-    refDate = anniv2.toISOString().slice(0,10);
+    refDate = dutyFmtDate(anniv2);
     calcYear = anniv2.getFullYear();
     refLabel = `1→2년차 정산 기준 (${refDate}, 2주년 전날)`;
   } else if (refType === 'proportional') {
@@ -8655,7 +8655,7 @@ function buildCertCard(emp, year, refType='today', refYear=null) {
     refLabel = `${fiscalY}년 회계연도 정산 기준 (${fiscalY}-12-31)`;
   } else {
     // 오늘 기준
-    refLabel = `오늘 기준 (${today.toISOString().slice(0,10)})`;
+    refLabel = `오늘 기준 (${dutyFmtDate(today)})`;
   }
 
   const lv = calcAnnualLeave(emp, calcYear, refDate);
